@@ -75,6 +75,7 @@ Code layout:
 - **Security:** no authentication. Anyone can read a booking or ack a code, and the 36^5 codes could be tried one by one. Webhook messages are not signed.
 - **Input checks:** `guest` is not validated.
 - **Delivery:** it sends one booking at a time, so many unreachable guests slow the loop. The worker starts only under `bin/rails s`.
+- **Attempt history and metrics:** A booking only keeps its attempt count. There is no record of when each attempt happened or why it failed, and nothing shows how many bookings are waiting. Logs are plain text.
 - **Other channels** (push, email), **a UI**, and **a dashboard**. The warning in the log is the hook for one.
 
 ## AI LOG
