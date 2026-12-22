@@ -6,7 +6,7 @@ class DeliveryWorkerTest < ActiveSupport::TestCase
     @online = false
     channel = ->(booking) { @sent << booking.code; @online }
     @worker = DeliveryWorker.new(store: @store, channel:)
-    @code = @store.create(reservation_id: "R1", guest: "ana@example.com").value!.first.code
+    @code = @store.create(reservation_id: "R1", guest: "Ana", contact: SMS).value!.first.code
     @t0 = Time.now
   end
 
@@ -40,7 +40,7 @@ class DeliveryWorkerTest < ActiveSupport::TestCase
   end
 
   test "a raising channel still backs off and does not block other bookings" do
-    other = @store.create(reservation_id: "R2", guest: "bia@example.com").value!.first.code
+    other = @store.create(reservation_id: "R2", guest: "Bia", contact: EMAIL).value!.first.code
     calls = Hash.new(0)
     worker = DeliveryWorker.new(store: @store, channel: lambda { |b|
       calls[b.code] += 1
@@ -54,11 +54,48 @@ class DeliveryWorkerTest < ActiveSupport::TestCase
     assert_equal 1, @store.find(@code).value!.attempts
   end
 
+  test "after a contact change the code goes to the new contact only" do
+    to = []
+    worker = DeliveryWorker.new(store: @store, channel: ->(b) { to << b.contact; true })
+    worker.tick(@t0)
+    @store.change_contact("R1", EMAIL, now: @t0 + 0.1).value!
+    worker.tick(@t0 + 0.2) # sent at once, not after the old backoff
+    worker.tick(@t0 + 5)
+    worker.tick(@t0 + 20)
+    assert_equal [ SMS, EMAIL, EMAIL, EMAIL ], to
+    assert_equal 3, @store.find(@code).value!.attempts
+  end
+
+  test "a send that ends after a contact change is dropped, and the new contact is sent next" do
+    to = []
+    worker = DeliveryWorker.new(store: @store, channel: lambda { |b|
+      to << b.contact
+      # the guest changes contact while the sms is being sent
+      @store.change_contact("R1", EMAIL, now: @t0).value! if b.contact == SMS
+      true
+    })
+    worker.tick(@t0)
+    worker.tick(@t0 + 0.1)
+    assert_equal [ SMS, EMAIL ], to
+  end
+
+  test "a booking acked while the worker is busy is not sent" do
+    other = @store.create(reservation_id: "R2", guest: "Bia", contact: EMAIL).value!.first.code
+    sent = []
+    worker = DeliveryWorker.new(store: @store, channel: lambda { |b|
+      sent << b.code
+      @store.ack(other).value! # the second booking is acked while the first one is being sent
+      true
+    })
+    worker.tick(@t0)
+    assert_equal [ @code ], sent
+  end
+
   test "the background loop sends a new booking right after wake" do
     worker = DeliveryWorker.new(store: @store, channel: ->(b) { @sent << b.code; true })
     worker.start
     wait_until { @sent.any? } # first round done: the loop is now sleeping
-    other = @store.create(reservation_id: "R2", guest: "bia@example.com").value!.first.code
+    other = @store.create(reservation_id: "R2", guest: "Bia", contact: EMAIL).value!.first.code
     worker.wake
     wait_until(0.5) { @sent.include?(other) } # faster than the 1s sleep, so wake did the work
     assert_includes @sent, other

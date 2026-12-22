@@ -9,10 +9,11 @@ Rails 8.1 API on Ruby 4.0.9. No database: bookings live in memory and in a JSON 
 ## Layout
 - `app/models`: data (`Booking`, `BookingStore`)
 - `app/services`: actions (`DeliveryWorker`, `WebhookChannel`)
-- `app/controllers`: `BookingsController` is the API, `FakeGuestController` is a demo phone (development and test only)
+- `app/controllers`: `BookingsController` is the API, `FakeGuestController` is a demo device (development and test only)
 
 ## Rules
 - Keep it simple. No extra layers, no code for needs we don't have.
+- Keep code lines at 120 characters or less.
 - Comments only for a non-obvious reason. Use plain words, short sentences.
 - Every store call returns a future: wait with `.value!`.
 - A `Booking` never changes. Make a new one with `.with(...)`.

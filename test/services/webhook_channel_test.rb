@@ -4,7 +4,7 @@ require "socket"
 class WebhookChannelTest < ActiveSupport::TestCase
   setup do
     now = Time.now
-    @booking = Booking.new(code: "ab12c", reservation_id: "R1", guest: "ana@example.com",
+    @booking = Booking.new(code: "ab12c", reservation_id: "R1", guest: "Ana", contact: SMS,
                            created_at: now, attempts: 0, next_attempt_at: now, acked_at: nil)
   end
 
@@ -28,7 +28,8 @@ class WebhookChannelTest < ActiveSupport::TestCase
   test "sends the confirmation as JSON and returns true when the guest accepts" do
     port, bodies = serve_once("200 OK")
     assert WebhookChannel.new("http://127.0.0.1:#{port}/inbox").call(@booking)
-    assert_equal({ "confirmationCode" => "ab12c", "reservationId" => "R1" }, JSON.parse(bodies.pop(timeout: 2)))
+    assert_equal({ "confirmationCode" => "ab12c", "reservationId" => "R1", "channel" => "sms", "to" => SMS[:value] },
+                 JSON.parse(bodies.pop(timeout: 2)))
   end
 
   test "returns false when the guest answers with an error" do

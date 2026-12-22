@@ -4,6 +4,9 @@ require "rails/test_help"
 require "tmpdir"
 
 class ActiveSupport::TestCase
+  SMS = { type: "sms", value: "+5511999990000" }.freeze
+  EMAIL = { type: "email", value: "ana@example.com" }.freeze
+
   setup do
     @dir = Dir.mktmpdir
     @store = BookingStore.new(File.join(@dir, "bookings.json"))

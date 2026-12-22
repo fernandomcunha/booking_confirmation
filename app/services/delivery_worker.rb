@@ -36,7 +36,10 @@ class DeliveryWorker
 
   private
 
-  def deliver(booking, now)
+  def deliver(due_booking, now)
+    booking = @store.find(due_booking.code).value! # read again: the guest may have acked or changed contact
+    return unless booking&.due?(now)
+
     attempts = booking.attempts + 1
     sent = begin
       @channel.call(booking)
@@ -45,8 +48,12 @@ class DeliveryWorker
       false
     end
     delay = [ 2**(attempts - 1), MAX_BACKOFF ].min
-    @store.record_attempt(booking.code, attempts:, next_attempt_at: now + delay).value!
-    Rails.logger.info("[delivery] #{booking.code} attempt #{attempts}: #{sent ? "sent, awaiting ack" : "guest unreachable"}")
-    Rails.logger.warn("[delivery] #{booking.code} still unacknowledged after #{attempts} attempts") if attempts >= WARN_AFTER
+    @store.record_attempt(booking.code, contact: booking.contact, attempts:, next_attempt_at: now + delay).value!
+    via = "#{booking.contact[:type]} (#{Booking.mask(booking.contact[:value])})"
+    Rails.logger.info("[delivery] #{booking.code} attempt #{attempts} by #{via}: " \
+                      "#{sent ? "sent, awaiting ack" : "guest unreachable"}")
+    if attempts >= WARN_AFTER
+      Rails.logger.warn("[delivery] #{booking.code} still unacknowledged after #{attempts} attempts")
+    end
   end
 end

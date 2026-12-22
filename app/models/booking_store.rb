@@ -13,14 +13,14 @@ class BookingStore
   end
 
   # The same reservationId always returns the same booking. Resolves to [booking, created?].
-  def create(reservation_id:, guest:, now: Time.now)
+  def create(reservation_id:, guest:, contact:, now: Time.now)
     write do
-      existing = @bookings.values.find { _1.reservation_id == reservation_id }
+      existing = by_reservation(reservation_id)
       if existing
         [ existing, false ]
       else
         code = new_code
-        @bookings[code] = Booking.new(code:, reservation_id:, guest:, created_at: now,
+        @bookings[code] = Booking.new(code:, reservation_id:, guest:, contact:, created_at: now,
                                       attempts: 0, next_attempt_at: now, acked_at: nil)
         [ @bookings[code], true ]
       end
@@ -39,14 +39,28 @@ class BookingStore
     end
   end
 
+  # Before the ack, the code goes to the new contact only, and it is sent right away.
+  # After the ack nothing changes. Resolves to the booking (nil if unknown).
+  def change_contact(reservation_id, contact, now: Time.now)
+    write do
+      booking = by_reservation(reservation_id)
+      if booking && !booking.acknowledged? && booking.contact != contact
+        booking = @bookings[booking.code] = booking.with(contact:, attempts: 0, next_attempt_at: now)
+      end
+      booking
+    end
+  end
+
   def due(now: Time.now)
     read { @bookings.values.select { _1.due?(now) } }
   end
 
-  def record_attempt(code, attempts:, next_attempt_at:)
+  # `contact` is who the code was sent to. If the guest changed contact during the
+  # send, the new contact is already due, so this old result is dropped.
+  def record_attempt(code, contact:, attempts:, next_attempt_at:)
     write do
       booking = @bookings[code]
-      @bookings[code] = booking.with(attempts:, next_attempt_at:) if booking
+      @bookings[code] = booking.with(attempts:, next_attempt_at:) if booking&.contact == contact
     end
   end
 
@@ -69,6 +83,8 @@ class BookingStore
       end
     end
   end
+
+  def by_reservation(reservation_id) = @bookings.values.find { _1.reservation_id == reservation_id }
 
   def new_code
     loop do
